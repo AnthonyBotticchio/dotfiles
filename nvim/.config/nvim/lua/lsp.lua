@@ -13,6 +13,18 @@ vim.lsp.config("cmake", {
     },
 })
 
+vim.lsp.config("ansiblels", {
+    settings = {
+        ansible = {
+            validation = {
+                lint = {
+                    enabled = false,
+                },
+            },
+        },
+    },
+})
+
 local function complete(findstart, base)
     local col = vim.api.nvim_win_get_cursor(0)[2]
     local before = vim.api.nvim_get_current_line():sub(1, col)

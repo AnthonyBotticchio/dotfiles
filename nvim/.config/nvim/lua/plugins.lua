@@ -6,6 +6,7 @@ return {
                 "cmake",
                 "glsl_analyzer",
                 "rust_analyzer",
+                "ansiblels"
             },
         },
         dependencies = {
