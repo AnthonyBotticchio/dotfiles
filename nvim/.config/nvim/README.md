@@ -8,10 +8,12 @@ Bufferline, and the Tokyonight theme. Tested with Neovim 0.12.6.
 - `init.lua`: loads options, bootstraps Lazy, then loads plugins, LSP settings, and keymaps.
 - `lua/options.lua`: indentation and completion menu settings.
 - `lua/plugins.lua`: plugin dependencies and setup.
-- `lua/lsp.lua`: language-server settings, automatic LSP completion, and format-on-save.
+- `lua/lsp.lua`: language-server settings and automatic LSP completion.
+- `lua/formatting.lua`: format-on-save.
 - `lua/keymaps.lua`: personal shortcuts. The leader key is `\`.
-- `after/ftplugin/`: line-comment defaults for Objective-C and Objective-C++.
+- `after/ftplugin/`: line-comment defaults for Objective-C/Objective-C++ and C++ syntax for Metal.
 - `lazy-lock.json`: pinned plugin revisions.
+- `external/metal-lsp/`: pinned Metal language-server submodule.
 
 ## Tools and installation
 
@@ -24,6 +26,7 @@ For computing clusters, see the [cluster setup guide](../../../docs/cluster.md).
 | Tool | Source | Purpose |
 | --- | --- | --- |
 | `clangd` | System `PATH` | C/C++/Objective-C/CUDA language support and formatting |
+| `metal-lsp` | Submodule release build (macOS) | Metal compiler diagnostics, built-in completion, and hover |
 | `clang-format` | System `PATH` | GLSL formatting on save |
 | `cmake-language-server` | Mason | CMake language support |
 | `glsl_analyzer` | Mason | GLSL language support |
@@ -34,6 +37,10 @@ Mason uses `PATH = "append"`, so existing system/Homebrew tools take priority.
 It ensures the CMake, GLSL, and Rust servers are installed and enables them automatically.
 The LSP configuration explicitly enables system clangd. There is no Mason install
 requirement for clangd or clang-format.
+
+Metal LSP is enabled on macOS after building `external/metal-lsp/.build/release/metal-lsp`.
+Neovim launches that binary directly from its configuration directory. See the
+[Metal setup instructions](../../../README.md#metal-shaders-macos).
 
 Check which executables Neovim finds on each machine with:
 

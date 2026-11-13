@@ -59,6 +59,17 @@ cd "$HOME/git/dotfiles"
 
 Restart the terminal after installation, then open `nvim` and run `:checkhealth`. Native Windows links Git, Vim, and Neovim. Kitty is macOS-only.
 
+## Metal shaders (macOS)
+
+Neovim uses the [Metal LSP](https://github.com/TimPapler/metal-lsp) submodule for `.metal` files. With Xcode and Swift available, run from this repository's root:
+
+```sh
+git submodule update --init -- nvim/.config/nvim/external/metal-lsp
+swift build --package-path nvim/.config/nvim/external/metal-lsp -c release --product metal-lsp
+```
+
+Neovim launches the built binary directly; no PATH changes or Mason package are needed. Restart Neovim, open a `.metal` file, and run `:checkhealth vim.lsp` to check attachment. Save to trigger diagnostics. Completion and hover cover built-in Metal symbols; go-to-definition, references, and formatting are not implemented by this server.
+
 ## Git identity
 
 Set your identity in the local file on each machine:

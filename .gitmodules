@@ -1,0 +1,3 @@
+[submodule "nvim/.config/nvim/external/metal-lsp"]
+	path = nvim/.config/nvim/external/metal-lsp
+	url = https://github.com/TimPapler/metal-lsp.git
