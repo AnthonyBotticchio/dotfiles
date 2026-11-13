@@ -11,7 +11,7 @@ Bufferline, and the Tokyonight theme. Tested with Neovim 0.12.6.
 - `lua/lsp.lua`: language-server settings and automatic LSP completion.
 - `lua/formatting.lua`: format-on-save.
 - `lua/keymaps.lua`: personal shortcuts. The leader key is `\`.
-- `after/ftplugin/`: line-comment defaults for Objective-C/Objective-C++ and C++ syntax for Metal.
+- `after/ftplugin/`: line-comment defaults for Objective-C, Objective-C++, and Metal.
 - `lazy-lock.json`: pinned plugin revisions.
 - `external/metal-lsp/`: pinned Metal language-server submodule.
 
@@ -54,7 +54,9 @@ C-family formatting uses clangd's embedded formatter. GLSL formatting invokes
 formatter versions can differ. See [clangd's formatting documentation](https://clangd.llvm.org/features.html#formatting).
 
 Tree-sitter installs parsers for C, C++, CMake, and Lua and enables highlighting
-and indentation for those filetypes. Telescope loads its native FZF sorter.
+and indentation for those filetypes. Metal files use the C++ parser for highlighting
+and indentation while keeping the `metal` filetype for Metal LSP. Telescope loads
+its native FZF sorter.
 
 Bufferline displays open buffers as tabs along the top, using the current theme.
 Click a buffer to switch to it, or use `:bnext` / `:bprevious`. `:bdelete` closes

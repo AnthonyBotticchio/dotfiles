@@ -24,12 +24,15 @@ return {
         build = ":TSUpdate",
         config = function()
             local ts = require("nvim-treesitter")
-            local filetypes = { "c", "cpp", "cmake", "lua" }
-            ts.install(filetypes)
+            local parsers = { "c", "cpp", "cmake", "lua" }
+            ts.install(parsers)
+
+            -- Metal keeps its own LSP filetype and uses the C++ grammar for highlighting.
+            vim.treesitter.language.register("cpp", "metal")
 
             vim.api.nvim_create_autocmd("FileType", {
                 group = vim.api.nvim_create_augroup("UserTreesitter", { clear = true }),
-                pattern = filetypes,
+                pattern = { "c", "cpp", "cmake", "lua", "metal" },
                 callback = function(event)
                     vim.treesitter.start(event.buf)
                     vim.bo[event.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
