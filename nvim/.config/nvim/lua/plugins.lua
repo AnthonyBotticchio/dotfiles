@@ -3,7 +3,7 @@ return {
         "mason-org/mason-lspconfig.nvim",
         opts = {
             ensure_installed = {
-                "cmake",
+                "neocmake",
                 "glsl_analyzer",
                 "rust_analyzer",
                 "ansiblels"
