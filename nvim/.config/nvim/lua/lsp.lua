@@ -8,14 +8,13 @@ vim.filetype.add({
 
 -- Mason enables the other servers; clangd uses the system installation.
 vim.lsp.config("clangd", {
-    filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
     root_markers = { ".git", "Makefile", "CMakeLists.txt" },
 })
 
-vim.lsp.config("cmake", {
+vim.lsp.config("neocmake", {
     root_markers = {
-        "CMakePresets.json", "CTestConfig.cmake", ".git", "build", "cmake",
-        "CMakeLists.txt",
+        ".neocmake.toml", "CMakePresets.json", "CTestConfig.cmake", ".git", "build",
+        "cmake", "CMakeLists.txt",
     },
 })
 

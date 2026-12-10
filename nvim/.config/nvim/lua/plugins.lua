@@ -5,8 +5,7 @@ return {
             ensure_installed = {
                 "neocmake",
                 "glsl_analyzer",
-                "rust_analyzer",
-                "ansiblels"
+                "rust_analyzer"
             },
         },
         dependencies = {
@@ -19,6 +18,8 @@ return {
             "neovim/nvim-lspconfig",
         },
     },
+    -- Format on save; configured in lua/formatting.lua.
+    { "stevearc/conform.nvim" },
     {
         "nvim-treesitter/nvim-treesitter",
         build = ":TSUpdate",

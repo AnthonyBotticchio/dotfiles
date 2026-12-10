@@ -9,7 +9,7 @@ Bufferline, and the Tokyonight theme. Tested with Neovim 0.12.6.
 - `lua/options.lua`: indentation and completion menu settings.
 - `lua/plugins.lua`: plugin dependencies and setup.
 - `lua/lsp.lua`: language-server settings and automatic LSP completion.
-- `lua/formatting.lua`: format-on-save.
+- `lua/formatting.lua`: conform.nvim format-on-save setup and toggle commands.
 - `lua/keymaps.lua`: personal shortcuts. The leader key is `\`.
 - `after/ftplugin/`: line-comment defaults for Objective-C, Objective-C++, and Metal.
 - `lazy-lock.json`: pinned plugin revisions.
@@ -25,10 +25,10 @@ For computing clusters, see the [cluster setup guide](../../../docs/cluster.md).
 
 | Tool | Source | Purpose |
 | --- | --- | --- |
-| `clangd` | System `PATH` | C/C++/Objective-C/CUDA language support and formatting |
+| `clangd` | System `PATH` | C/C++/Objective-C/CUDA language support |
 | `metal-lsp` | Submodule release build (macOS) | Metal compiler diagnostics, built-in completion, and hover |
-| `clang-format` | System `PATH` | GLSL formatting on save |
-| `cmake-language-server` | Mason | CMake language support |
+| `clang-format` | System `PATH` | C-family, CUDA, GLSL, and Metal formatting on save |
+| `neocmakelsp` | Mason | CMake language support |
 | `glsl_analyzer` | Mason | GLSL language support |
 | `rust-analyzer` | Mason | Rust language support |
 | `rustfmt` | System `PATH` | Rust formatting on save |
@@ -49,9 +49,10 @@ Check which executables Neovim finds on each machine with:
 :lua print(vim.fn.exepath("clang-format"))
 ```
 
-C-family formatting uses clangd's embedded formatter. GLSL formatting invokes
-`clang-format` directly. Both read the project's `.clang-format`, but their
-formatter versions can differ. See [clangd's formatting documentation](https://clangd.llvm.org/features.html#formatting).
+All clang-family formatting invokes the `clang-format` executable directly, not
+clangd's embedded formatter, so one formatter version applies to every filetype.
+Formatting only happens when a `.clang-format` file is found above the buffer
+(`--fallback-style=none`).
 
 Tree-sitter installs parsers for C, C++, CMake, and Lua and enables highlighting
 and indentation for those filetypes. Metal files use the C++ parser for highlighting
@@ -81,6 +82,7 @@ being accepted automatically.
 | `Ctrl+/` in normal mode | Shortcut for native `gcc` (terminal support may vary) |
 | `F2` | Go to definition |
 | `F3` | Switch between source/header with clangd attached |
+| `\cf` in normal / visual mode | Format the buffer / selection |
 | `\ff`, `\fg`, `\fb`, `\fh` | Find files, live grep, buffers, help |
 | `\p` / `\P` in normal mode | Paste from the system clipboard |
 | `\y` / `\d` in visual mode | Copy / cut to the system clipboard |
@@ -90,10 +92,18 @@ references, and `gra` for code actions. Commenting uses Neovim's native `gc`
 mappings; Comment.nvim is not required. Objective-C and Objective-C++ use `//`
 comments. See `:help commenting` and `:help lsp-defaults`.
 
-Saving C-family buffers formats through an attached clangd, regardless of file
-extension (including `.cc`, `.cxx`, and `.cu`). Saving GLSL buffers runs
-`clang-format`; Rust buffers run `rustfmt --edition 2024`. Other filetypes are left
-alone. For a manual C-family formatting request, use `:lua vim.lsp.buf.format()`.
+[conform.nvim](https://github.com/stevearc/conform.nvim) formats on save and
+applies only the lines that changed, so marks and folds are preserved. C, C++,
+Objective-C, Objective-C++, CUDA, GLSL, and Metal buffers use `clang-format`,
+regardless of file extension (including `.cc`, `.cxx`, and `.cu`). Rust buffers
+use `rustfmt` with the edition from `Cargo.toml`, or 2024 for standalone files.
+Other filetypes are left alone. Language-server formatting is never used.
+
+A failing formatter, such as `rustfmt` on a syntax error, shows a notification
+and the file still saves unformatted. `:ConformInfo` shows which formatters apply
+to the current buffer and the log of recent errors. `:FormatDisable` turns
+format-on-save off everywhere, `:FormatDisable!` only for the current buffer, and
+`:FormatEnable` turns it back on.
 
 ## Project workflow
 
@@ -120,27 +130,3 @@ See [clangd's compilation database documentation](https://clangd.llvm.org/instal
 Restart Neovim after changing this configuration. Use `:checkhealth vim.lsp`
 to inspect language servers, `:Mason` to manage Mason tools, and `:Lazy` to
 manage plugins.
-
-## Older CMake server installation workaround (macOS)
-
-This workaround applies to `cmake-language-server` 0.1.11 installations using
-Apple's Python. This server version requires Python below 3.14 and can fail with
-pygls 2.x.
-
-If reinstalling this version fails to find a supported Python, close Neovim
-and launch it with Apple's Python first on `PATH`:
-
-```sh
-PATH=/usr/bin:/bin:/opt/homebrew/bin:/usr/sbin:/sbin /opt/homebrew/bin/nvim
-```
-
-Run `:MasonInstall cmake-language-server`. If the installed server then reports
-`ImportError: cannot import name 'LanguageServer' from 'pygls.server'`, pin pygls
-inside that server's environment:
-
-```sh
-~/.local/share/nvim/mason/packages/cmake-language-server/venv/bin/python -m pip install 'pygls>=1.1.1,<2'
-```
-
-This workaround leaves the default Homebrew Python unchanged. See the
-[upstream dependency issue](https://github.com/regen100/cmake-language-server/issues/101).

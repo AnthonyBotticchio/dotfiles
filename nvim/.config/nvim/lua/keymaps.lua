@@ -9,6 +9,10 @@ vim.keymap.set("n", "<C-_>", "gcc", {
     desc = "Toggle comment",
 })
 
+vim.keymap.set({ "n", "v" }, "<leader>cf", function()
+    require("conform").format({ lsp_format = "never" })
+end, { desc = "Format buffer or selection" })
+
 -- Telescope
 local builtin = require("telescope.builtin")
 vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "Telescope find files" })
