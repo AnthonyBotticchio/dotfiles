@@ -21,7 +21,7 @@ if [[ $# -eq 0 ]]; then
 fi
 for package in "$@"; do
     case "$package" in
-        vim|nvim|tmux|git|kitty) ;;
+        vim|nvim|tmux|git|kitty|alacritty) ;;
         *) echo "Unknown package: $package" >&2; exit 1 ;;
     esac
 done

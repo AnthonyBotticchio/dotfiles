@@ -47,13 +47,15 @@ ask_git_setting() {
 
 # Ask everything up front. Unattended runs use these defaults.
 kitty=false
+alacritty=false
 zsh=$cluster
 default_zsh=false
 git_local="$HOME/.gitconfig.local"
 git_name=
 git_email=
 if [[ -t 0 ]]; then
-    if [[ "$system" == Darwin ]] && ask "Install Kitty and its font?" false; then kitty=true; fi
+    if ! $cluster && ask "Install Kitty and its font?" false; then kitty=true; fi
+    if [[ "$system" == Linux ]] && ! $cluster && ask "Install Alacritty and its font?" false; then alacritty=true; fi
     if ask "Set up Zsh with Oh My Zsh and Powerlevel10k?" "$zsh"; then zsh=true; else zsh=false; fi
     if $zsh && [[ "${SHELL:-}" != */zsh ]] && ask "Make Zsh your default shell?" false; then
         default_zsh=true
@@ -103,6 +105,15 @@ case "$system" in
             common=(stow vim neovim tmux curl unzip ripgrep fd-find cmake nodejs npm)
             command -v git >/dev/null || common+=(git)
             if $zsh && ! command -v zsh >/dev/null; then common+=(zsh); fi
+            if $kitty; then
+                common+=(kitty fontconfig)
+                packages+=(kitty)
+                mkdir -p "$HOME/git"
+            fi
+            if $alacritty; then
+                common+=(alacritty fontconfig)
+                packages+=(alacritty)
+            fi
             if [[ "$ID" == ubuntu || " ${ID_LIKE:-} " == *" ubuntu "* ]]; then
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt update
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt install -y "${common[@]}" build-essential clangd clang-format
@@ -223,6 +234,25 @@ if ! recent_tree_sitter tree-sitter "$temp/tree-sitter-error"; then
     cat "$temp/tree-sitter-error" >&2
     echo 'Setup aborted: a working Tree-sitter CLI 0.26.1+ is required on PATH.' >&2
     exit 1
+fi
+
+fonts="$HOME/.local/share/fonts"
+if $kitty && [[ "$system" == Linux && ! -e "$fonts/FiraCodeNerdFontMono-Regular.ttf" ]]; then
+    curl -fL --retry 3 https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip -o "$temp/FiraCode.zip"
+    unzip -q "$temp/FiraCode.zip" 'FiraCodeNerdFontMono-*.ttf' -d "$temp/firacode"
+    mkdir -p "$fonts"
+    mv "$temp"/firacode/*.ttf "$fonts/"
+    fc-cache -f "$fonts"
+fi
+if $alacritty; then
+    mkdir -p "$fonts"
+    for style in Regular Bold Italic "Bold Italic"; do
+        font="MesloLGS NF $style.ttf"
+        [[ ! -e "$fonts/$font" ]] || continue
+        curl -fL --retry 3 "https://github.com/romkatv/powerlevel10k-media/raw/master/${font// /%20}" -o "$temp/$font"
+        mv "$temp/$font" "$fonts/"
+    done
+    fc-cache -f "$fonts"
 fi
 
 "$repo/install.sh" "${packages[@]}"

@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -320,6 +321,61 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("--cask kitty", self.log.read_text())
         self.assertTrue((self.home / ".config/kitty/kitty.conf").is_file())
         self.assert_zsh_links()
+
+    def test_linux_kitty_prompt(self):
+        self.script("sudo", 'exec "$@"')
+        for name in ("apt", "dnf", "fc-cache"):
+            self.script(name, f'echo "{name} $*" >> "$TEST_LOG"')
+        (self.bin / "unzip").unlink()
+        (self.bin / "unzip").symlink_to(shutil.which("unzip"))
+        self.downloads()
+        with zipfile.ZipFile(self.root / "downloads/FiraCode.zip", "w") as output:
+            for name in ("FiraCodeNerdFontMono-Regular.ttf", "FiraCodeNerdFont-Regular.ttf"):
+                output.writestr(name, name)
+
+        self.run_interactive("y\nn\nn\nn\n")  # Kitty, Alacritty, Zsh, Git identity
+        log = self.log.read_text()
+        self.assertIn("kitty fontconfig", log)
+        self.assertIn("fc-cache", log)
+        self.assertNotIn("alacritty", log)
+        self.assertTrue((self.home / ".config/kitty/kitty.conf").is_file())
+        self.assertFalse((self.home / ".config/alacritty").exists())
+        fonts = self.home / ".local/share/fonts"
+        self.assertEqual([font.name for font in fonts.iterdir()], ["FiraCodeNerdFontMono-Regular.ttf"])
+
+        # Installed fonts are not downloaded again.
+        self.log.write_text("")
+        self.run_interactive("y\nn\nn\nn\n")
+        self.assertNotIn("https://", self.log.read_text())
+
+    def test_linux_alacritty_prompt(self):
+        self.script("sudo", 'exec "$@"')
+        for name in ("apt", "dnf"):
+            self.script(name, f'echo "{name} $*" >> "$TEST_LOG"')
+        self.script("fc-cache", 'echo "fc-cache $*" >> "$TEST_LOG"')
+        fixtures = self.root / "downloads"
+        self.downloads()
+        names = [f"MesloLGS NF {style}.ttf" for style in ("Regular", "Bold", "Italic", "Bold Italic")]
+        for name in names:
+            (fixtures / name.replace(" ", "%20")).write_text(name)
+
+        self.run_interactive("n\nn\nn\nn\n")  # Kitty, Alacritty, Zsh, Git identity
+        self.assertNotIn("alacritty", self.log.read_text())
+        self.assertFalse((self.home / ".config/alacritty").exists())
+
+        self.run_interactive("n\ny\nn\nn\n")
+        self.assertIn("alacritty fontconfig", self.log.read_text())
+        self.assertIn("fc-cache", self.log.read_text())
+        self.assertTrue((self.home / ".config/alacritty/alacritty.toml").is_file())
+        for name in names:
+            self.assertEqual((self.home / ".local/share/fonts" / name).read_text(), name)
+
+        self.assertFalse((self.home / ".config/kitty").exists())
+
+        # Installed fonts are not downloaded again.
+        self.log.write_text("")
+        self.run_interactive("n\ny\nn\nn\n")
+        self.assertNotIn("https://", self.log.read_text())
 
     def test_default_shell_prompt(self):
         self.env["TEST_OS"] = "Darwin"

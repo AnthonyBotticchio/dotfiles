@@ -8,7 +8,7 @@ cd ~/git/dotfiles
 ./bootstrap.sh
 ```
 
-Asks whether to set up Kitty (macOS), Zsh, and your Git identity, then installs dependencies and links the Vim, Neovim, tmux, and Git configs. Existing files move to `~/.dotfiles-backup.*` (shell configs to `~/.zsh-backup.*`). Without a terminal, it skips the questions and those optional parts. Neovim requires 0.12+. Open `nvim` after setup to install plugins.
+Asks whether to set up Kitty, Alacritty (Linux), Zsh, and your Git identity, then installs dependencies and links the Vim, Neovim, tmux, and Git configs. Existing files move to `~/.dotfiles-backup.*` (shell configs to `~/.zsh-backup.*`). Without a terminal, it skips the questions and those optional parts. Neovim requires 0.12+. Open `nvim` after setup to install plugins.
 
 If you set up Zsh, it also offers to make it your default shell, which takes effect at your next login. Otherwise, run `zsh` to use it. Keep machine-specific shell settings in `~/.zshrc.local`.
 
@@ -46,7 +46,7 @@ cd "$HOME/git/dotfiles"
 .\bootstrap.ps1
 ```
 
-Restart the terminal after installation, then open `nvim` and run `:checkhealth`. Native Windows links Git, Vim, and Neovim. Kitty is macOS-only.
+Restart the terminal after installation, then open `nvim` and run `:checkhealth`. Native Windows links Git, Vim, and Neovim. Kitty is for macOS and Linux only.
 
 ## Metal shaders (macOS)
 
@@ -58,6 +58,16 @@ swift build --package-path nvim/.config/nvim/external/metal-lsp -c release --pro
 ```
 
 Neovim launches the built binary directly; no PATH changes or Mason package are needed. Restart Neovim, open a `.metal` file, and run `:checkhealth vim.lsp` to check attachment. Save to trigger diagnostics. Completion and hover cover built-in Metal symbols; go-to-definition, references, and formatting are not implemented by this server.
+
+## Alacritty
+
+On Linux, `./bootstrap.sh` offers to install Alacritty and its font, then links the config. The theme needs Alacritty 0.14+; older distribution packages ignore it.
+
+To link only the config, install Alacritty and the [MesloLGS NF fonts](https://github.com/romkatv/powerlevel10k#manual-font-installation) yourself, then run:
+
+```sh
+./install.sh alacritty
+```
 
 ## Git identity
 

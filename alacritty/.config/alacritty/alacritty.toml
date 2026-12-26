@@ -1,0 +1,20 @@
+[general]
+import = ["./tokyonight-moon.toml"]
+
+# Alacritty doesn't expand $HOME, use this alternative to locate the home directory
+[terminal.shell] 
+program = "/bin/sh"
+args = ["-c", "cd ~/git; exec \"$SHELL\" -l"]
+
+[env]
+TERM = "xterm-256color"
+
+[font]
+size = 12.0
+normal = { family = "MesloLGS NF", style = "Regular" }
+bold = { family = "MesloLGS NF", style = "Bold" }
+italic = { family = "MesloLGS NF", style = "Italic" }
+
+[window]
+dynamic_padding = true
+opacity = 0.93
