@@ -1,7 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [switch]$Backup,
     [ValidateSet('git', 'vim', 'nvim')]
     [string[]]$Packages = @('git', 'vim', 'nvim')
 )
@@ -25,7 +24,6 @@ foreach ($package in ($Packages | Select-Object -Unique)) {
         Write-Host "Already linked: $destination"
         continue
     }
-    if ($existing -and !$Backup) { throw "Already exists: $destination. Use -Backup to move existing configs aside." }
     $pending += [pscustomobject]@{ Source = $source; Destination = $destination; Existing = $existing }
 }
 
@@ -38,7 +36,8 @@ if ($pending.Count -gt 0 -and !$WhatIfPreference) {
 }
 $backupRoot = Join-Path $homePath ('.dotfiles-backup.' + [guid]::NewGuid())
 foreach ($link in $pending) {
-    if ($PSCmdlet.ShouldProcess($link.Destination, "Link to $($link.Source) (backup existing: $Backup)")) {
+    $action = if ($link.Existing) { 'Back up and link' } else { 'Link' }
+    if ($PSCmdlet.ShouldProcess($link.Destination, "$action to $($link.Source)")) {
         $saved = $null
         if ($link.Existing) {
             New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null

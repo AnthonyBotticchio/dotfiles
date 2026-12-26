@@ -9,7 +9,7 @@ for arg in "$@"; do
         --cluster) cluster=true ;;
         --help)
             echo "Usage: ./install-zsh.sh [--cluster]"
-            echo "Install Zsh, Oh My Zsh, and Powerlevel10k; back up and link shell configs."
+            echo "Install Oh My Zsh and Powerlevel10k; back up and link shell configs."
             echo "  --cluster  Build missing Zsh under ~/.local without sudo (Linux)."
             exit 0 ;;
         *) echo "Unknown option: $arg" >&2; exit 1 ;;
@@ -21,7 +21,6 @@ export PATH="$HOME/.local/bin:$PATH"
 
 if $cluster; then
     [[ $(uname -s) == Linux ]] || { echo "--cluster requires Linux." >&2; exit 1; }
-    command -v git >/dev/null || { echo "Load Git from the site modules before installing Zsh." >&2; exit 1; }
     if ! command -v zsh >/dev/null; then
         for tool in curl tar xz make; do
             command -v "$tool" >/dev/null || { echo "Load $tool before building Zsh." >&2; exit 1; }
@@ -51,37 +50,8 @@ if $cluster; then
     fi
 fi
 
-missing=()
-for tool in zsh git; do
-    command -v "$tool" >/dev/null || missing+=("$tool")
-done
-if [[ ${#missing[@]} -gt 0 ]]; then
-    case "$(uname -s)" in
-        Darwin)
-            command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh" >&2; exit 1; }
-            brew install "${missing[@]}"
-            ;;
-        Linux)
-            source /etc/os-release
-            sudo_cmd=()
-            if [[ $EUID -ne 0 ]]; then
-                command -v sudo >/dev/null || { echo "Ask your administrator to install: ${missing[*]}" >&2; exit 1; }
-                sudo_cmd=(sudo)
-            fi
-            if [[ "$ID" == ubuntu || " ${ID_LIKE:-} " == *" ubuntu "* ]]; then
-                ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt update
-                ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt install -y "${missing[@]}"
-            else
-                command -v dnf >/dev/null || { echo "Install ${missing[*]} first; automatic Linux installation supports Ubuntu and dnf-based systems." >&2; exit 1; }
-                ${sudo_cmd[@]+"${sudo_cmd[@]}"} dnf install -y "${missing[@]}"
-            fi
-            ;;
-        *) echo "Install ${missing[*]} first on this system." >&2; exit 1 ;;
-    esac
-fi
-for tool in zsh git; do
-    command -v "$tool" >/dev/null || { echo "$tool is not available on PATH." >&2; exit 1; }
-done
+command -v git >/dev/null || { echo "git is not available on PATH." >&2; exit 1; }
+command -v zsh >/dev/null || { echo "Zsh is not installed. Run ./bootstrap.sh and choose Zsh, or install it first." >&2; exit 1; }
 
 omz="$target/.oh-my-zsh"
 if [[ ! -r "$omz/oh-my-zsh.sh" ]]; then

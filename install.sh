@@ -5,9 +5,10 @@ repo=$(cd "$(dirname "$0")" && pwd)
 target=${DOTFILES_TARGET:-$HOME}
 mode=install
 case "${1:-}" in
-    --backup|--dry-run|--delete) mode=${1#--}; shift ;;
+    --dry-run|--delete) mode=${1#--}; shift ;;
     --help)
-        echo "Usage: ./install.sh [--backup|--dry-run|--delete] [packages...]"
+        echo "Usage: ./install.sh [--dry-run|--delete] [packages...]"
+        echo "Links configs, moving existing files to ~/.dotfiles-backup.*."
         exit 0 ;;
 esac
 
@@ -25,29 +26,42 @@ for package in "$@"; do
     esac
 done
 
-if [[ "$mode" == backup ]]; then
-    backup=$(mktemp -d "$target/.dotfiles-backup.XXXXXX")
-    echo "Backup: $backup"
-    for package in "$@"; do
-        sources=("$repo/$package"/.[!.]*)
-        if [[ -d "$repo/$package/.config" ]]; then
-            sources=("$repo/$package/.config"/*)
-        fi
-        for source in "${sources[@]}"; do
-            relative=${source#"$repo/$package/"}
-            destination="$target/$relative"
-            if [[ ( -e "$destination" || -L "$destination" ) && ! "$destination" -ef "$source" ]]; then
-                mkdir -p "$backup/$(dirname "$relative")"
-                mv "$destination" "$backup/$relative"
-            fi
-        done
-    done
+args=(--dir="$repo" --target="$target" --verbose)
+if [[ "$mode" == delete ]]; then
+    exec stow "${args[@]}" --delete "$@"
 fi
 
-args=(--dir="$repo" --target="$target" --verbose)
-case "$mode" in
-    dry-run) exec stow "${args[@]}" --simulate "$@" ;;
-    delete) exec stow "${args[@]}" --delete "$@" ;;
-esac
+backup=
+ready=() # Packages with nothing in the way, which Stow can simulate.
+for package in "$@"; do
+    conflict=false
+    sources=("$repo/$package"/.[!.]*)
+    if [[ -d "$repo/$package/.config" ]]; then
+        sources=("$repo/$package/.config"/*)
+    fi
+    for source in "${sources[@]}"; do
+        relative=${source#"$repo/$package/"}
+        destination="$target/$relative"
+        if [[ ( -e "$destination" || -L "$destination" ) && ! "$destination" -ef "$source" ]]; then
+            conflict=true
+            if [[ "$mode" == dry-run ]]; then
+                echo "Would back up and replace: $destination"
+                continue
+            fi
+            if [[ -z "$backup" ]]; then
+                backup=$(mktemp -d "$target/.dotfiles-backup.XXXXXX")
+                echo "Backup: $backup"
+            fi
+            mkdir -p "$backup/$(dirname "$relative")"
+            mv "$destination" "$backup/$relative"
+        fi
+    done
+    $conflict || ready+=("$package")
+done
+
+if [[ "$mode" == dry-run ]]; then
+    [[ ${#ready[@]} -eq 0 ]] || stow "${args[@]}" --simulate "${ready[@]}"
+    exit 0
+fi
 stow "${args[@]}" --simulate "$@"
 exec stow "${args[@]}" "$@"

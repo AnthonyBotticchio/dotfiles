@@ -2,16 +2,13 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")" && pwd)
-minimal=false
 cluster=false
-link_args=()
 for arg in "$@"; do
     case "$arg" in
-        --minimal) minimal=true ;;
         --cluster) cluster=true ;;
-        --backup) link_args=(--backup) ;;
         --help)
-            echo "Usage: ./bootstrap.sh [--minimal] [--cluster] [--backup]"
+            echo "Usage: ./bootstrap.sh [--cluster]"
+            echo "Asks what to set up, installs it, and links configs, backing up existing files."
             echo "  --cluster  Use Linux cluster tools on PATH; install missing Stow/Neovim/ripgrep/Tree-sitter/Zsh under ~/.local."
             exit 0 ;;
         *) echo "Unknown option: $arg" >&2; exit 1 ;;
@@ -24,13 +21,59 @@ if $cluster && [[ "$system" != Linux ]]; then
     echo "--cluster requires Linux." >&2
     exit 1
 fi
+
+# Usage: ask QUESTION DEFAULT, where DEFAULT is true or false.
+ask() {
+    local answer hint='[y/N]'
+    if $2; then hint='[Y/n]'; fi
+    read -r -p "$1 $hint " answer || answer=
+    case "$answer" in
+        [Yy]|[Yy][Ee][Ss]) return 0 ;;
+        '') $2 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Prompt until there is a value; Enter keeps the current one, if any.
+ask_git_setting() {
+    local current value=
+    current=$(git config --file "$git_local" --get "$1" 2>/dev/null || true)
+    while [[ -z "$value" ]]; do
+        read -r -p "$2${current:+ [$current]}: " value || return 1
+        value=${value:-$current}
+    done
+    git_setting=$value
+}
+
+# Ask everything up front. Unattended runs use these defaults.
+kitty=false
+zsh=$cluster
+default_zsh=false
+git_local="$HOME/.gitconfig.local"
+git_name=
+git_email=
+if [[ -t 0 ]]; then
+    if [[ "$system" == Darwin ]] && ask "Install Kitty and its font?" false; then kitty=true; fi
+    if ask "Set up Zsh with Oh My Zsh and Powerlevel10k?" "$zsh"; then zsh=true; else zsh=false; fi
+    if $zsh && [[ "${SHELL:-}" != */zsh ]] && ask "Make Zsh your default shell?" false; then
+        default_zsh=true
+    fi
+    if ask "Configure your Git name and email in ~/.gitconfig.local?" false; then
+        if ask_git_setting user.name "Your name"; then
+            git_name=$git_setting
+            if ask_git_setting user.email "Your email"; then git_email=$git_setting; fi
+        fi
+    fi
+fi
+
 packages=(vim nvim tmux git)
 case "$system" in
     Darwin)
         command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh" >&2; exit 1; }
         command -v git >/dev/null || brew install git
-        brew install stow vim neovim tmux curl unzip ripgrep fd cmake node python
-        if ! $minimal; then
+        brew install stow vim neovim tmux curl unzip ripgrep fd cmake node
+        if $zsh && ! command -v zsh >/dev/null; then brew install zsh; fi
+        if $kitty; then
             brew install --cask kitty font-fira-code-nerd-font
             packages+=(kitty)
             mkdir -p "$HOME/git"
@@ -39,7 +82,7 @@ case "$system" in
     Linux)
         if $cluster; then
             missing=()
-            for tool in git vim tmux curl tar gzip unzip make perl python3; do
+            for tool in git vim tmux curl tar gzip unzip make perl; do
                 command -v "$tool" >/dev/null || missing+=("$tool")
             done
             if ! command -v cc >/dev/null && ! command -v gcc >/dev/null && ! command -v clang >/dev/null; then
@@ -57,14 +100,17 @@ case "$system" in
                 command -v sudo >/dev/null || { echo "sudo is required to install system packages." >&2; exit 1; }
                 sudo_cmd=(sudo)
             fi
-            common=(stow vim neovim tmux curl unzip ripgrep fd-find cmake nodejs npm python3-pip)
+            common=(stow vim neovim tmux curl unzip ripgrep fd-find cmake nodejs npm)
             command -v git >/dev/null || common+=(git)
+            if $zsh && ! command -v zsh >/dev/null; then common+=(zsh); fi
             if [[ "$ID" == ubuntu || " ${ID_LIKE:-} " == *" ubuntu "* ]]; then
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt update
-                ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt install -y "${common[@]}" build-essential clangd clang-format python3-venv
+                ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt install -y "${common[@]}" build-essential clangd clang-format
             else
                 command -v dnf >/dev/null || { echo "This distribution needs dnf; automatic setup supports Ubuntu and dnf-based systems." >&2; exit 1; }
-                ${sudo_cmd[@]+"${sudo_cmd[@]}"} dnf install -y "${common[@]}" gcc gcc-c++ make clang-tools-extra python3
+                # The package that provides chsh varies by release.
+                if $default_zsh && ! command -v chsh >/dev/null; then common+=(/usr/bin/chsh); fi
+                ${sudo_cmd[@]+"${sudo_cmd[@]}"} dnf install -y "${common[@]}" gcc gcc-c++ make clang-tools-extra
             fi
         fi
         ;;
@@ -179,10 +225,27 @@ if ! recent_tree_sitter tree-sitter "$temp/tree-sitter-error"; then
     exit 1
 fi
 
-"$repo/install.sh" ${link_args[@]+"${link_args[@]}"} "${packages[@]}"
+"$repo/install.sh" "${packages[@]}"
+if [[ -n "$git_email" ]]; then
+    git config --file "$git_local" user.name "$git_name"
+    git config --file "$git_local" user.email "$git_email"
+    echo "Git identity saved: $git_name <$git_email>"
+fi
+if $zsh; then
+    if $cluster; then "$repo/install-zsh.sh" --cluster; else "$repo/install-zsh.sh"; fi
+fi
+if $default_zsh; then
+    zsh_path=$(command -v zsh)
+    echo "Changing your default shell to $zsh_path; you may be asked for your password."
+    if chsh -s "$zsh_path"; then
+        echo 'Log out and back in to use Zsh by default.'
+    else
+        echo "Default shell not changed. Check that $zsh_path is listed in /etc/shells, then run: chsh -s $zsh_path" >&2
+        if $cluster; then echo 'Clusters often block this; see docs/cluster.md for an alternative.' >&2; fi
+    fi
+fi
 if $cluster; then
-    "$repo/install-zsh.sh" --cluster
-    echo 'Cluster setup complete. Run zsh to start your shell, then open nvim in a compute allocation to install plugins.'
+    echo 'Cluster setup complete. Open nvim in a compute allocation to install its plugins.'
 else
     echo 'Setup complete. Open nvim to install its plugins.'
 fi

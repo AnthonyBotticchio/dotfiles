@@ -1,14 +1,36 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Backup)
+param()
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Use bootstrap.sh on macOS/Linux or WSL.' }
 if (!(Get-Command winget -ErrorAction SilentlyContinue)) { throw 'Install App Installer (WinGet) first.' }
 
-# DEVCOM.LuaJIT bundles LuaJIT + LuaRocks (Neovim's Lua is LuaJIT / Lua 5.1 compatible).
+# Prompt until there is a value; Enter keeps the current one, if any.
+function Read-GitSetting([string]$Key, [string]$Label) {
+    $current = & git config --file $gitLocal --get $Key
+    $prompt = if ($current) { "$Label [$current]" } else { $Label }
+    do {
+        $value = "$(Read-Host $prompt)".Trim()
+        if (!$value) { $value = $current }
+    } while (!$value)
+    return $value
+}
+
+# Ask up front so the rest can run on its own. -WhatIf and unattended runs skip this.
+$gitLocal = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.gitconfig.local'
+$identity = $null
+if (!$WhatIfPreference -and ![Console]::IsInputRedirected -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    if ((Read-Host 'Configure your Git name and email in ~/.gitconfig.local? [y/N]') -match '^\s*y(es)?\s*$') {
+        $identity = @{
+            'user.name' = Read-GitSetting 'user.name' 'Your name'
+            'user.email' = Read-GitSetting 'user.email' 'Your email'
+        }
+    }
+}
+
 $packages = @('vim.vim', 'Neovim.Neovim', 'BurntSushi.ripgrep.MSVC',
-    'sharkdp.fd', 'Kitware.CMake', 'OpenJS.NodeJS.LTS', 'Python.Python.3.13', 'LLVM.LLVM',
-    'tree-sitter.tree-sitter-cli', 'DEVCOM.LuaJIT')
+    'sharkdp.fd', 'Kitware.CMake', 'OpenJS.NodeJS.LTS', 'LLVM.LLVM',
+    'tree-sitter.tree-sitter-cli')
 foreach ($package in $packages) {
     if ($PSCmdlet.ShouldProcess($package, 'Install with WinGet')) {
         & winget list --id $package --exact --source winget --accept-source-agreements | Out-Null
@@ -29,7 +51,7 @@ if (!$WhatIfPreference) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
     if (!(Get-Command nvim -ErrorAction SilentlyContinue)) { throw 'Open a new PowerShell and rerun; Neovim is not yet on PATH.' }
     & nvim --headless -u NONE -i NONE '+lua os.exit(vim.fn.has("nvim-0.12") == 1 and 0 or 1)'
-    if ($LASTEXITCODE -ne 0) { throw 'Neovim 0.12+ is required. Upgrade Neovim, then run install.ps1 -Backup.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Neovim 0.12+ is required. Upgrade Neovim, then rerun.' }
 
     if (!(Test-Tool 'tree-sitter')) {
         # A leftover npm tree-sitter-cli (its binary download is blocked by default) can
@@ -41,9 +63,13 @@ if (!$WhatIfPreference) {
             throw 'tree-sitter does not run. Open a new PowerShell and rerun; check "Get-Command tree-sitter -All".'
         }
     }
-    # LuaRocks is optional (no plugin requires it yet), so warn instead of aborting.
-    if (!(Test-Tool 'luarocks')) {
-        Write-Warning 'luarocks is not on PATH yet. Open a new PowerShell; if it still fails, lazy.nvim can fall back to hererocks.'
-    }
 }
-& "$PSScriptRoot/install.ps1" -Backup:$Backup -WhatIf:$WhatIfPreference
+
+& "$PSScriptRoot/install.ps1" -WhatIf:$WhatIfPreference
+if ($identity) {
+    foreach ($key in 'user.name', 'user.email') {
+        & git config --file $gitLocal $key $identity[$key]
+        if ($LASTEXITCODE -ne 0) { throw "Could not save $key in $gitLocal." }
+    }
+    Write-Host "Git identity saved: $($identity['user.name']) <$($identity['user.email'])>"
+}

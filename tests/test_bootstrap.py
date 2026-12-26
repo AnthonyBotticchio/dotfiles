@@ -3,6 +3,7 @@
 import gzip
 import io
 import os
+import pty
 from pathlib import Path
 import shutil
 import shlex
@@ -15,6 +16,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 STOW = shutil.which("stow")
+REAL_GIT = shutil.which("git")
 
 
 @unittest.skipUnless(STOW, "GNU Stow is required for config-linking checks")
@@ -34,11 +36,12 @@ class BootstrapTests(unittest.TestCase):
             "TEST_LOG": str(self.log), "TEST_OS": "Linux",
             "TEST_ARCH": "x86_64", "TEST_NVIM_EXIT": "0",
             "TEST_TS_VERSION": "0.27.1", "LC_ALL": "C",
+            "SHELL": "/bin/bash",  # Otherwise bash fills in the real login shell.
         }
         for name in ("bash", "dirname", "mktemp", "rm", "mkdir", "mv", "ln",
                      "chmod", "tar", "gzip", "perl", "cp", "cat", "sh"):
             (self.bin / name).symlink_to(shutil.which(name))
-        for name in ("git", "vim", "tmux", "unzip", "make", "rg", "python3", "cc"):
+        for name in ("git", "vim", "tmux", "unzip", "make", "rg", "cc"):
             (self.bin / name).symlink_to(shutil.which("true"))
         (self.bin / "stow").symlink_to(STOW)
         self.script("uname", 'case "$1" in -s) echo "$TEST_OS";; -m) echo "$TEST_ARCH";; esac')
@@ -53,7 +56,7 @@ class BootstrapTests(unittest.TestCase):
         self.script("zsh", "exit 0")
         self.script("nvim", 'exit "$TEST_NVIM_EXIT"')
         self.script("tree-sitter", 'echo "tree-sitter $TEST_TS_VERSION"')
-        for name in ("curl", "sudo", "apt", "dnf", "brew", "npm", "srun", "sbatch", "cargo", "rustup"):
+        for name in ("curl", "sudo", "apt", "dnf", "brew", "npm", "srun", "sbatch", "chsh", "cargo", "rustup"):
             self.script(name, f'echo "FORBIDDEN {name} $*" >> "$TEST_LOG"; exit 90')
 
     def script(self, name, body):
@@ -65,17 +68,41 @@ class BootstrapTests(unittest.TestCase):
     def run_bootstrap(self, *args, success=True):
         result = subprocess.run(
             [str(REPO / "bootstrap.sh"), *args], env=self.env, cwd=REPO,
+            stdin=subprocess.DEVNULL,
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
         )
         self.assertEqual(result.returncode == 0, success, result.stdout)
         self.assertNotIn("FORBIDDEN", self.log.read_text())
         return result.stdout
 
+    def run_interactive(self, answers, *args):
+        """Run with a terminal on stdin and real `git config`."""
+        clone = (self.bin / "git").read_text().split("\n", 1)[1]
+        self.script("git", f'test "$1" != config || exec {shlex.quote(REAL_GIT)} "$@"\n{clone}')
+        master, slave = pty.openpty()
+        try:
+            os.write(master, answers.encode())
+            result = subprocess.run(
+                [str(REPO / "bootstrap.sh"), *args], env=self.env, cwd=REPO,
+                stdin=slave, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+            )
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assert_links()
+        return result.stdout
+
+    def git_identity(self):
+        return [subprocess.run(
+            [REAL_GIT, "config", "--file", str(self.home / ".gitconfig.local"), "--get", key],
+            text=True, stdout=subprocess.PIPE,
+        ).stdout.rstrip("\n") for key in ("user.name", "user.email")]
+
     def assert_links(self):
         for package, relative in (("vim", ".vimrc"), ("nvim", ".config/nvim"),
                                   ("tmux", ".tmux.conf"), ("git", ".gitconfig")):
             self.assertEqual((self.home / relative).resolve(), REPO / package / relative)
-        self.assertFalse((self.home / ".config/kitty").exists())
 
     def assert_zsh_links(self):
         for name in (".zshrc", ".p10k.zsh"):
@@ -112,7 +139,7 @@ class BootstrapTests(unittest.TestCase):
         (self.home / ".config/nvim/init.lua").write_text("original nvim\n")
         (self.home / ".zshrc").write_text("original zsh\n")
         (self.home / ".p10k.zsh").write_text("original prompt\n")
-        self.run_bootstrap("--cluster", "--backup")
+        self.run_bootstrap("--cluster")
         self.assert_links()
         self.assert_zsh_links()
         backups = list(self.home.glob(".dotfiles-backup.*"))
@@ -124,7 +151,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual((shell_backups[0] / ".zshrc").read_text(), "original zsh\n")
         self.assertEqual((shell_backups[0] / ".p10k.zsh").read_text(), "original prompt\n")
         calls = self.log.read_text()
-        self.run_bootstrap("--cluster", "--backup")
+        self.run_bootstrap("--cluster")
         self.assert_links()
         self.assert_zsh_links()
         self.assertEqual((backups[0] / ".vimrc").read_text(), "original vim\n")
@@ -133,7 +160,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_missing_prerequisite_stops_before_changes(self):
         (self.bin / "tmux").unlink()
-        output = self.run_bootstrap("--cluster", "--backup", success=False)
+        output = self.run_bootstrap("--cluster", success=False)
         self.assertIn("Missing cluster tools: tmux", output)
         self.assertEqual(list(self.home.iterdir()), [])
 
@@ -151,13 +178,13 @@ class BootstrapTests(unittest.TestCase):
                     entry.mode, entry.size = 0o755, len(data)
                     output.addfile(entry, io.BytesIO(data))
                 self.script("curl", f'echo "ripgrep download" >> "$TEST_LOG"; exec cp "{fixtures}/{archive}.tar.gz" "$6"')
-                self.run_bootstrap("--cluster", "--backup")
+                self.run_bootstrap("--cluster")
                 self.assert_links()
                 rg = self.home / ".local/bin/rg"
                 self.assertTrue(rg.is_symlink())
                 self.assertTrue(rg.resolve().is_relative_to(self.home.resolve() / ".local/opt"))
                 calls = self.log.read_text()
-                self.run_bootstrap("--cluster", "--backup")
+                self.run_bootstrap("--cluster")
                 self.assertEqual(self.log.read_text(), calls)
                 rg.unlink()
 
@@ -165,29 +192,48 @@ class BootstrapTests(unittest.TestCase):
         (self.bin / "rg").unlink()
         (self.home / ".vimrc").write_text("original vim\n")
         self.script("curl", "exit 22")
-        self.run_bootstrap("--cluster", "--backup", success=False)
+        self.run_bootstrap("--cluster", success=False)
         self.assertEqual((self.home / ".vimrc").read_text(), "original vim\n")
         self.assertFalse((self.home / ".local/bin/rg").exists())
 
-    def test_conflict_without_backup_preserves_file(self):
-        (self.home / ".vimrc").write_text("keep me\n")
-        self.run_bootstrap("--cluster", success=False)
-        self.assertEqual((self.home / ".vimrc").read_text(), "keep me\n")
-        self.assertFalse((self.home / ".gitconfig").exists())
+    def test_install_backs_up_only_when_needed(self):
+        def install(*args):
+            result = subprocess.run(
+                [str(REPO / "install.sh"), *args, "vim", "git"], env=self.env,
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+            return result.stdout
+
+        vimrc = self.home / ".vimrc"
+        vimrc.write_text("keep me\n")
+        output = install("--dry-run")
+        self.assertIn(f"Would back up and replace: {vimrc}", output)
+        self.assertIn(".gitconfig", output)
+        self.assertEqual([path.name for path in self.home.iterdir()], [".vimrc"])
+        self.assertEqual(vimrc.read_text(), "keep me\n")
+
+        install()
+        backups = list(self.home.glob(".dotfiles-backup.*"))
+        self.assertEqual([(path / ".vimrc").read_text() for path in backups], ["keep me\n"])
+        install()
+        self.assertEqual(list(self.home.glob(".dotfiles-backup.*")), backups)
+        install("--delete")
+        self.assertFalse(vimrc.is_symlink())
 
     def test_binary_downloads_and_repeat(self):
         for arch in ("x86_64", "aarch64"):
             with self.subTest(arch=arch):
                 self.env.update(TEST_ARCH=arch, TEST_NVIM_EXIT="1", TEST_TS_VERSION="0.25.0")
                 self.downloads()
-                self.run_bootstrap("--cluster", "--backup")
+                self.run_bootstrap("--cluster")
                 self.assert_links()
                 for name in ("nvim", "tree-sitter"):
                     path = self.home / ".local/bin" / name
                     self.assertTrue(path.is_symlink())
                     self.assertTrue(path.resolve().is_relative_to(self.home.resolve() / ".local/opt"))
                 calls = self.log.read_text()
-                self.run_bootstrap("--cluster", "--backup")
+                self.run_bootstrap("--cluster")
                 self.assertEqual(self.log.read_text(), calls)
                 if arch == "x86_64":
                     shutil.rmtree(self.home)
@@ -197,7 +243,7 @@ class BootstrapTests(unittest.TestCase):
     def test_incompatible_download_is_not_activated(self):
         self.env["TEST_TS_VERSION"] = "0.25.0"
         self.downloads(incompatible=True)
-        self.run_bootstrap("--cluster", "--backup", success=False)
+        self.run_bootstrap("--cluster", success=False)
         self.assertFalse((self.home / ".local/bin/tree-sitter").exists())
         self.assertFalse((self.home / ".vimrc").exists())
 
@@ -209,7 +255,7 @@ class BootstrapTests(unittest.TestCase):
         path = self.home / ".local/bin/tree-sitter"
         path.parent.mkdir(parents=True)
         path.symlink_to(self.bin / "tree-sitter")
-        output = self.run_bootstrap("--cluster", "--backup", success=False)
+        output = self.run_bootstrap("--cluster", success=False)
         self.assertIn("GLIBC_2.39 not found", output)
         self.assertIn("Setup aborted", output)
         self.assertEqual(path.readlink(), self.bin / "tree-sitter")
@@ -228,7 +274,7 @@ class BootstrapTests(unittest.TestCase):
         path.symlink_to(self.bin / "nvim")
         (self.home / ".vimrc").write_text("original vim\n")
         self.script("curl", "exit 22")
-        self.run_bootstrap("--cluster", "--backup", success=False)
+        self.run_bootstrap("--cluster", success=False)
         self.assertEqual(path.readlink(), self.bin / "nvim")
         self.assertEqual((self.home / ".vimrc").read_text(), "original vim\n")
         self.assertEqual(list(self.home.glob(".dotfiles-backup.*")), [])
@@ -240,13 +286,13 @@ class BootstrapTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("#!/bin/sh\nexit 1\n")
                 path.chmod(0o755)
-                self.run_bootstrap("--cluster", "--backup", success=False)
+                self.run_bootstrap("--cluster", success=False)
                 self.assertEqual(path.read_text(), "#!/bin/sh\nexit 1\n")
                 path.unlink()
 
     def test_version_floor_and_nonstandard_architecture(self):
         self.env.update(TEST_ARCH="ppc64le", TEST_TS_VERSION="0.26.1")
-        self.run_bootstrap("--cluster", "--backup")
+        self.run_bootstrap("--cluster")
         self.assert_links()
         self.env["TEST_TS_VERSION"] = "0.26.0"
         output = self.run_bootstrap("--cluster", success=False)
@@ -257,12 +303,94 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("--cluster requires Linux", self.run_bootstrap("--cluster", success=False))
         self.assertEqual(list(self.home.iterdir()), [])
 
-    def test_macos_minimal_still_links_default_packages(self):
+    def test_macos_unattended_uses_defaults(self):
         self.env["TEST_OS"] = "Darwin"
         self.script("brew", 'echo "brew $*" >> "$TEST_LOG"')
-        self.run_bootstrap("--minimal", "--backup")
+        self.run_bootstrap()
         self.assert_links()
         self.assertNotIn("--cask", self.log.read_text())
+        self.assertFalse((self.home / ".config/kitty").exists())
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.assertEqual(list(self.home.glob(".dotfiles-backup.*")), [])
+
+    def test_macos_kitty_and_zsh_prompts(self):
+        self.env["TEST_OS"] = "Darwin"
+        self.script("brew", 'echo "brew $*" >> "$TEST_LOG"')
+        self.run_interactive("y\ny\nn\nn\n")
+        self.assertIn("--cask kitty", self.log.read_text())
+        self.assertTrue((self.home / ".config/kitty/kitty.conf").is_file())
+        self.assert_zsh_links()
+
+    def test_default_shell_prompt(self):
+        self.env["TEST_OS"] = "Darwin"
+        self.script("brew", "exit 0")
+        self.script("chsh", 'echo "chsh $*" >> "$TEST_LOG"; exit "${TEST_CHSH_EXIT:-0}"')
+        answers = "n\ny\ny\nn\n"  # Kitty, Zsh, default shell, Git identity
+        self.assertIn("Log out and back in", self.run_interactive(answers))
+        self.assertIn(f"chsh -s {self.bin / 'zsh'}\n", self.log.read_text())
+
+        # A failed change is reported without failing the setup.
+        self.env["TEST_CHSH_EXIT"] = "1"
+        output = self.run_interactive(answers)
+        self.assertIn("Default shell not changed", output)
+        self.assertIn("Setup complete", output)
+
+        # Nothing to ask when Zsh is already the default.
+        self.log.write_text("")
+        self.env["SHELL"] = "/bin/zsh"
+        self.run_interactive("n\ny\nn\n")
+        self.assertNotIn("chsh", self.log.read_text())
+
+    def test_cluster_can_decline_zsh(self):
+        self.run_interactive("n\n\n", "--cluster")
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.run_interactive("\n\n\n", "--cluster")
+        self.assert_zsh_links()
+
+    def test_cluster_default_shell_prompt(self):
+        answers = "y\ny\nn\n"  # Zsh, default shell, Git identity
+        self.script("chsh", 'echo "chsh $*" >> "$TEST_LOG"')
+        self.assertIn("Log out and back in", self.run_interactive(answers, "--cluster"))
+        self.assertIn(f"chsh -s {self.bin / 'zsh'}\n", self.log.read_text())
+        (self.bin / "chsh").unlink()
+        output = self.run_interactive(answers, "--cluster")
+        self.assertIn("see docs/cluster.md", output)
+        self.assertIn("Cluster setup complete", output)
+
+    def test_zsh_setup_requires_zsh(self):
+        (self.bin / "zsh").unlink()
+        result = subprocess.run(
+            [str(REPO / "install-zsh.sh")], env=self.env,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Zsh is not installed", result.stdout)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_git_identity_prompt(self):
+        self.env["TEST_OS"] = "Darwin"
+        self.script("brew", "exit 0")
+        shared = (REPO / "git/.gitconfig").read_bytes()
+        local = self.home / ".gitconfig.local"
+
+        self.run_interactive("\n\n\n")
+        self.assertFalse(local.exists())
+
+        # A blank answer with nothing saved yet asks again.
+        self.run_interactive("\n\ny\n\nAda \"Q\" O'Neil\nada@example.com\n")
+        self.assertEqual(self.git_identity(), ['Ada "Q" O\'Neil', "ada@example.com"])
+
+        # Enter keeps the saved value; other local settings survive.
+        with local.open("a") as output:
+            output.write("[commit]\n\tgpgsign = true\n")
+        self.run_interactive("\n\nyes\n\nnew@example.com\n")
+        self.assertEqual(self.git_identity(), ['Ada "Q" O\'Neil', "new@example.com"])
+        self.assertIn("gpgsign = true", local.read_text())
+
+        # Ctrl-D partway through saves nothing and still finishes.
+        self.run_interactive("\n\ny\nSomeone Else\n\x04")
+        self.assertEqual(self.git_identity(), ['Ada "Q" O\'Neil', "new@example.com"])
+        self.assertEqual((REPO / "git/.gitconfig").read_bytes(), shared)
 
     def test_cluster_builds_missing_zsh_in_user_prefix(self):
         (self.bin / "zsh").unlink()
@@ -289,7 +417,7 @@ class BootstrapTests(unittest.TestCase):
             '    cp zsh "$prefix/bin/zsh"',
             'fi',
         ]))
-        self.run_bootstrap("--cluster", "--backup")
+        self.run_bootstrap("--cluster")
         self.assert_links()
         self.assert_zsh_links()
         zsh = self.home / ".local/bin/zsh"
@@ -297,7 +425,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue(zsh.resolve().is_relative_to(self.home.resolve() / ".local/opt"))
         self.assertIn("make -j1 install", self.log.read_text())
         calls = self.log.read_text()
-        self.run_bootstrap("--cluster", "--backup")
+        self.run_bootstrap("--cluster")
         self.assertEqual(self.log.read_text(), calls)
 
     def test_zsh_build_failure_keeps_shell_configs(self):
@@ -305,7 +433,7 @@ class BootstrapTests(unittest.TestCase):
         (self.bin / "xz").symlink_to(shutil.which("xz"))
         (self.home / ".zshrc").write_text("original zsh\n")
         self.script("curl", "exit 22")
-        self.run_bootstrap("--cluster", "--backup", success=False)
+        self.run_bootstrap("--cluster", success=False)
         self.assertEqual((self.home / ".zshrc").read_text(), "original zsh\n")
         self.assertFalse((self.home / ".local/bin/zsh").exists())
 

@@ -5,45 +5,34 @@ Requires Git and Homebrew (macOS), apt (Ubuntu), or dnf (other supported Linux d
 ```sh
 git clone https://github.com/AnthonyBotticchio/dotfiles.git ~/git/dotfiles
 cd ~/git/dotfiles
-./bootstrap.sh --backup
+./bootstrap.sh
 ```
 
-Installs dependencies and links Vim, Neovim, tmux, and Git configs. On macOS, it also installs Kitty and its font; `--minimal` skips them. Neovim requires 0.12+. Open `nvim` after setup to install plugins.
+Asks whether to set up Kitty (macOS), Zsh, and your Git identity, then installs dependencies and links the Vim, Neovim, tmux, and Git configs. Existing files move to `~/.dotfiles-backup.*` (shell configs to `~/.zsh-backup.*`). Without a terminal, it skips the questions and those optional parts. Neovim requires 0.12+. Open `nvim` after setup to install plugins.
+
+If you set up Zsh, it also offers to make it your default shell, which takes effect at your next login. Otherwise, run `zsh` to use it. Keep machine-specific shell settings in `~/.zshrc.local`.
 
 ## Clusters
 
-For general cluster computing on Linux. Load the site's development modules, then run in an interactive compute allocation:
+On a Linux cluster without administrator access, load the site's development modules, then run in an interactive compute allocation:
 
 ```sh
-./bootstrap.sh --cluster --backup
+./bootstrap.sh --cluster
 export PATH="$HOME/.local/bin:$PATH"
-zsh
 ```
 
-Uses existing cluster tools and installs missing Stow, Neovim, ripgrep, Tree-sitter, and Zsh under `~/.local`, without `sudo`. Includes your Zsh config, Oh My Zsh, and Powerlevel10k. Stops before linking configs if Tree-sitter cannot run. Building Zsh requires a C compiler, `xz`, and ncurses development files. Install Neovim plugins in the allocation too. See the [cluster guide](docs/cluster.md) for prerequisites and workflow details.
+This installs missing tools under `~/.local` without `sudo`, and includes Zsh unless you decline. See the [cluster guide](docs/cluster.md).
 
-## Commands
+## Other commands
 
-| Command | What it does |
-| --- | --- |
-| `./bootstrap.sh --backup` | Install dependencies and link configs, backing up existing files. |
-| `./bootstrap.sh --minimal --backup` | Same setup, without Kitty or its font on macOS. |
-| `./bootstrap.sh --cluster --backup` | Set up editors, tmux, Git, and Zsh without administrator access on a Linux cluster. |
-| `./install.sh --dry-run` | Preview config links without changing files. |
-| `./install.sh --backup` | Link configs without installing software; back up existing files. |
-| `./install.sh --backup nvim tmux` | Link only the named packages. |
-| `./install.sh --delete` | Remove the links managed by Stow. |
-| `./install-zsh.sh` | Install Zsh, Oh My Zsh, and Powerlevel10k; back up and link shell configs. |
-| `./install-zsh.sh --cluster` | Same Zsh setup, building a local copy if needed, without `sudo`. |
-| `zsh` | Start the configured shell. |
-| `./bootstrap.sh --help`, `./install.sh --help`, `./install-zsh.sh --help` | Show script options. |
-| `.\bootstrap.ps1 -WhatIf` | Preview Windows dependency installation and config links. |
-| `.\bootstrap.ps1 -Backup` | Install Windows dependencies and link configs, backing up existing files. |
-| `.\install.ps1 -WhatIf` | Preview Windows config links. |
-| `.\install.ps1 -Backup` | Link Windows configs without installing software. |
-| `.\install.ps1 -Packages git,vim -Backup` | Link only the named Windows packages. |
-
-Shell setup leaves your login shell unchanged. Run `zsh` to use it. Keep machine-specific shell settings in `~/.zshrc.local`.
+| macOS / Linux | Windows | What it does |
+| --- | --- | --- |
+| `./install.sh` | `.\install.ps1` | Link configs without installing software. |
+| `./install.sh nvim tmux` | `.\install.ps1 -Packages git,vim` | Link only the named packages. |
+| `./install.sh --dry-run` | `.\install.ps1 -WhatIf` | Preview links and backups. |
+| `./install.sh --delete` | | Remove the links. |
+| `./install-zsh.sh` | | Set up Oh My Zsh, Powerlevel10k, and shell configs; Zsh must be installed. |
+| | `.\bootstrap.ps1 -WhatIf` | Preview the full setup. |
 
 ## Windows
 
@@ -54,7 +43,7 @@ Shell setup leaves your login shell unchanged. Run `zsh` to use it. Keep machine
 ```powershell
 git clone https://github.com/AnthonyBotticchio/dotfiles.git "$HOME/git/dotfiles"
 cd "$HOME/git/dotfiles"
-.\bootstrap.ps1 -Backup
+.\bootstrap.ps1
 ```
 
 Restart the terminal after installation, then open `nvim` and run `:checkhealth`. Native Windows links Git, Vim, and Neovim. Kitty is macOS-only.
@@ -72,7 +61,7 @@ Neovim launches the built binary directly; no PATH changes or Mason package are 
 
 ## Git identity
 
-Set your identity in the local file on each machine:
+The bootstrap scripts offer to save your name and email in `~/.gitconfig.local`. To set them yourself:
 
 ```sh
 git config --file "$HOME/.gitconfig.local" user.name "Your Name"
