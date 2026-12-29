@@ -12,7 +12,6 @@ import sys
 import tarfile
 import tempfile
 import unittest
-import zipfile
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -133,6 +132,22 @@ class BootstrapTests(unittest.TestCase):
             'with open(os.environ["TEST_LOG"], "a") as log: log.write(url + "\\n")',
             'shutil.copyfile(pathlib.Path(os.environ["TEST_DOWNLOADS"]) / url.rsplit("/", 1)[1], args[args.index("-o") + 1])',
         ]) + "' \"$@\"")
+
+    def font_downloads(self):
+        """Add the font archives; return the file names that should be installed."""
+        (self.bin / "xz").symlink_to(shutil.which("xz"))
+        self.downloads()
+        installed = set()
+        for archive, family in (("FiraCode", "FiraCode"), ("JetBrainsMono", "JetBrainsMono"), ("Meslo", "MesloLGS")):
+            names = {f"{family}NerdFontMono-{style}.ttf" for style in ("Regular", "Bold")}
+            with tarfile.open(self.root / f"downloads/{archive}.tar.xz", "w:xz") as output:
+                for name in (*names, f"{family}NerdFont-Regular.ttf", "LICENSE.txt"):
+                    output.addfile(tarfile.TarInfo(name))
+            installed |= names
+        return installed
+
+    def assert_fonts(self, names):
+        self.assertEqual({font.name for font in (self.home / ".local/share/fonts").iterdir()}, names)
 
     def test_reuse_backup_and_repeat_with_real_stow(self):
         (self.home / ".vimrc").write_text("original vim\n")
@@ -319,6 +334,8 @@ class BootstrapTests(unittest.TestCase):
         self.script("brew", 'echo "brew $*" >> "$TEST_LOG"')
         self.run_interactive("y\ny\nn\nn\n")
         self.assertIn("--cask kitty", self.log.read_text())
+        for font in ("fira-code", "jetbrains-mono", "meslo-lg"):
+            self.assertIn(f"font-{font}-nerd-font", self.log.read_text())
         self.assertTrue((self.home / ".config/kitty/kitty.conf").is_file())
         self.assert_zsh_links()
 
@@ -326,12 +343,7 @@ class BootstrapTests(unittest.TestCase):
         self.script("sudo", 'exec "$@"')
         for name in ("apt", "dnf", "fc-cache"):
             self.script(name, f'echo "{name} $*" >> "$TEST_LOG"')
-        (self.bin / "unzip").unlink()
-        (self.bin / "unzip").symlink_to(shutil.which("unzip"))
-        self.downloads()
-        with zipfile.ZipFile(self.root / "downloads/FiraCode.zip", "w") as output:
-            for name in ("FiraCodeNerdFontMono-Regular.ttf", "FiraCodeNerdFont-Regular.ttf"):
-                output.writestr(name, name)
+        names = self.font_downloads()
 
         self.run_interactive("y\nn\nn\nn\n")  # Kitty, Alacritty, Zsh, Git identity
         log = self.log.read_text()
@@ -340,8 +352,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn("alacritty", log)
         self.assertTrue((self.home / ".config/kitty/kitty.conf").is_file())
         self.assertFalse((self.home / ".config/alacritty").exists())
-        fonts = self.home / ".local/share/fonts"
-        self.assertEqual([font.name for font in fonts.iterdir()], ["FiraCodeNerdFontMono-Regular.ttf"])
+        self.assert_fonts(names)
 
         # Installed fonts are not downloaded again.
         self.log.write_text("")
@@ -353,11 +364,7 @@ class BootstrapTests(unittest.TestCase):
         for name in ("apt", "dnf"):
             self.script(name, f'echo "{name} $*" >> "$TEST_LOG"')
         self.script("fc-cache", 'echo "fc-cache $*" >> "$TEST_LOG"')
-        fixtures = self.root / "downloads"
-        self.downloads()
-        names = [f"MesloLGS NF {style}.ttf" for style in ("Regular", "Bold", "Italic", "Bold Italic")]
-        for name in names:
-            (fixtures / name.replace(" ", "%20")).write_text(name)
+        names = self.font_downloads()
 
         self.run_interactive("n\nn\nn\nn\n")  # Kitty, Alacritty, Zsh, Git identity
         self.assertNotIn("alacritty", self.log.read_text())
@@ -367,8 +374,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("alacritty fontconfig", self.log.read_text())
         self.assertIn("fc-cache", self.log.read_text())
         self.assertTrue((self.home / ".config/alacritty/alacritty.toml").is_file())
-        for name in names:
-            self.assertEqual((self.home / ".local/share/fonts" / name).read_text(), name)
+        self.assert_fonts(names)
 
         self.assertFalse((self.home / ".config/kitty").exists())
 

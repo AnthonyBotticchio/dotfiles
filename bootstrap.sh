@@ -54,8 +54,8 @@ git_local="$HOME/.gitconfig.local"
 git_name=
 git_email=
 if [[ -t 0 ]]; then
-    if ! $cluster && ask "Install Kitty and its font?" false; then kitty=true; fi
-    if [[ "$system" == Linux ]] && ! $cluster && ask "Install Alacritty and its font?" false; then alacritty=true; fi
+    if ! $cluster && ask "Install Kitty and its fonts?" false; then kitty=true; fi
+    if [[ "$system" == Linux ]] && ! $cluster && ask "Install Alacritty and its fonts?" false; then alacritty=true; fi
     if ask "Set up Zsh with Oh My Zsh and Powerlevel10k?" "$zsh"; then zsh=true; else zsh=false; fi
     if $zsh && [[ "${SHELL:-}" != */zsh ]] && ask "Make Zsh your default shell?" false; then
         default_zsh=true
@@ -76,7 +76,7 @@ case "$system" in
         brew install stow vim neovim tmux curl unzip ripgrep fd cmake node
         if $zsh && ! command -v zsh >/dev/null; then brew install zsh; fi
         if $kitty; then
-            brew install --cask kitty font-fira-code-nerd-font
+            brew install --cask kitty font-fira-code-nerd-font font-jetbrains-mono-nerd-font font-meslo-lg-nerd-font
             packages+=(kitty)
             mkdir -p "$HOME/git"
         fi
@@ -115,10 +115,12 @@ case "$system" in
                 packages+=(alacritty)
             fi
             if [[ "$ID" == ubuntu || " ${ID_LIKE:-} " == *" ubuntu "* ]]; then
+                if $kitty || $alacritty; then common+=(xz-utils); fi
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt update
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} apt install -y "${common[@]}" build-essential clangd clang-format
             else
                 command -v dnf >/dev/null || { echo "This distribution needs dnf; automatic setup supports Ubuntu and dnf-based systems." >&2; exit 1; }
+                if $kitty || $alacritty; then common+=(xz); fi
                 # The package that provides chsh varies by release.
                 if $default_zsh && ! command -v chsh >/dev/null; then common+=(/usr/bin/chsh); fi
                 ${sudo_cmd[@]+"${sudo_cmd[@]}"} dnf install -y "${common[@]}" gcc gcc-c++ make clang-tools-extra
@@ -236,21 +238,15 @@ if ! recent_tree_sitter tree-sitter "$temp/tree-sitter-error"; then
     exit 1
 fi
 
-fonts="$HOME/.local/share/fonts"
-if $kitty && [[ "$system" == Linux && ! -e "$fonts/FiraCodeNerdFontMono-Regular.ttf" ]]; then
-    curl -fL --retry 3 https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip -o "$temp/FiraCode.zip"
-    unzip -q "$temp/FiraCode.zip" 'FiraCodeNerdFontMono-*.ttf' -d "$temp/firacode"
+if [[ "$system" == Linux ]] && { $kitty || $alacritty; }; then
+    fonts="$HOME/.local/share/fonts"
     mkdir -p "$fonts"
-    mv "$temp"/firacode/*.ttf "$fonts/"
-    fc-cache -f "$fonts"
-fi
-if $alacritty; then
-    mkdir -p "$fonts"
-    for style in Regular Bold Italic "Bold Italic"; do
-        font="MesloLGS NF $style.ttf"
-        [[ ! -e "$fonts/$font" ]] || continue
-        curl -fL --retry 3 "https://github.com/romkatv/powerlevel10k-media/raw/master/${font// /%20}" -o "$temp/$font"
-        mv "$temp/$font" "$fonts/"
+    for font in FiraCode JetBrainsMono Meslo; do
+        if compgen -G "$fonts/$font*NerdFontMono-Regular.ttf" >/dev/null; then continue; fi
+        curl -fL --retry 3 "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/$font.tar.xz" -o "$temp/$font.tar.xz"
+        mkdir "$temp/$font"
+        tar -xJf "$temp/$font.tar.xz" -C "$temp/$font"
+        mv "$temp/$font"/*NerdFontMono-*.ttf "$fonts/"
     done
     fc-cache -f "$fonts"
 fi

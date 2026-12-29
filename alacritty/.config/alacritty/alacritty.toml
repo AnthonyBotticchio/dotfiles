@@ -11,9 +11,13 @@ TERM = "xterm-256color"
 
 [font]
 size = 12.0
-normal = { family = "MesloLGS NF", style = "Regular" }
-bold = { family = "MesloLGS NF", style = "Bold" }
-italic = { family = "MesloLGS NF", style = "Italic" }
+# bootstrap.sh installs all of these; uncomment one at a time. Bold and italic use the same family.
+# Meslo line spacing: LGS = small, LGM = medium, LGL = large. Add DZ for a dotted zero (MesloLGMDZ).
+# normal = { family = "FiraCode Nerd Font Mono" }
+# normal = { family = "JetBrainsMono Nerd Font Mono" }
+normal = { family = "MesloLGS Nerd Font Mono" }
+# normal = { family = "MesloLGM Nerd Font Mono" }
+# normal = { family = "MesloLGL Nerd Font Mono" }
 
 [window]
 dynamic_padding = true

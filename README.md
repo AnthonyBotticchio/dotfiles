@@ -61,13 +61,17 @@ Neovim launches the built binary directly; no PATH changes or Mason package are 
 
 ## Alacritty
 
-On Linux, `./bootstrap.sh` offers to install Alacritty and its font, then links the config. The theme needs Alacritty 0.14+; older distribution packages ignore it.
+On Linux, `./bootstrap.sh` offers to install Alacritty and its fonts, then links the config. The theme needs Alacritty 0.14+; older distribution packages ignore it.
 
-To link only the config, install Alacritty and the [MesloLGS NF fonts](https://github.com/romkatv/powerlevel10k#manual-font-installation) yourself, then run:
+To link only the config, install Alacritty and MesloLGS Nerd Font Mono (part of the [Meslo download](https://www.nerdfonts.com/font-downloads)) yourself, then run:
 
 ```sh
 ./install.sh alacritty
 ```
+
+## Terminal fonts
+
+If you choose Kitty or Alacritty, `./bootstrap.sh` installs the FiraCode, JetBrains Mono, and Meslo Nerd Fonts. To switch, uncomment a different font in `kitty.conf` or `alacritty.toml`.
 
 ## Git identity
 
